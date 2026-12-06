@@ -116,6 +116,7 @@ h2{font-size:20px;font-weight:900;margin:28px 0 10px;letter-spacing:-.01em}
     <div class="key"><span><i style="background:var(--night)"></i>Night</span><span><i style="background:var(--nap)"></i>Naps</span></div>
   </div>
   <div class="upd" id="upd"></div>
+  <div class="upd"><span id="nst">Auto-tracking: checking…</span> <button class="lnk" id="ncon" style="font-size:13px;padding:6px 2px">Connect Nanit</button></div>
 </section>
 </main>
 
@@ -130,6 +131,8 @@ h2{font-size:20px;font-weight:900;margin:28px 0 10px;letter-spacing:-.01em}
 .btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
 .b2{min-height:50px;border-radius:14px;border:2px solid var(--line);background:none;font-weight:800;cursor:pointer}
 .b2.p{background:var(--plum);border-color:var(--plum);color:#fff}
+.msg{min-height:1.4em;margin:10px 0 0;font-weight:700;color:var(--coral)}
+.note{font-size:14px;color:var(--soft);margin:0 0 6px}
 .del{margin-top:12px;width:100%;background:none;border:0;color:var(--coral);font-weight:800;padding:12px;cursor:pointer}
 .gate{max-width:420px;margin:15vh auto 0;padding:0 20px;text-align:center}
 .gate h1{font-weight:900;font-size:32px;line-height:1.1;margin:0 0 10px}
@@ -139,6 +142,7 @@ h2{font-size:20px;font-weight:900;margin:28px 0 10px;letter-spacing:-.01em}
 <script>
 {
 const API="https://fqvqalrkyikdnwiuhnvy.supabase.co/functions/v1/sloane-sleep";
+const NAPI="https://fqvqalrkyikdnwiuhnvy.supabase.co/functions/v1/sloane-nanit";
 const $=id=>document.getElementById(id);
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 const qs=new URLSearchParams(location.search);
@@ -242,11 +246,41 @@ $("file").onchange=async()=>{const f=$("file").files[0];if(!f)return;
   const data=c.toDataURL("image/jpeg",.78);setPhoto(data);store.set("ph",data);
   try{await call("POST",{action:"photo",photo:data})}catch(e){showErr("Photo saved on this phone only. Try again later to share it.")}};
 
+async function ncall(body){
+  const r=await fetch(NAPI,{method:body?"POST":"GET",headers:{"x-family-code":code||"","content-type":"application/json"},body:body?JSON.stringify(body):undefined});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"Something went wrong");return j;
+}
+async function nstatus(){
+  try{const j=await ncall();
+    if(!j.connected){$("nst").textContent="Auto-tracking: Nanit not connected.";$("ncon").textContent="Connect Nanit";return}
+    const lp=j.last_poll?fmtT(new Date(j.last_poll)):"not yet";
+    $("nst").textContent=j.error?`Auto-tracking: ${j.error}`:`Auto-tracking: Nanit connected, checked ${lp}${j.auto?"":" (learning)"}.`;
+    $("ncon").textContent="Reconnect";
+  }catch(e){$("nst").textContent="Auto-tracking: status unavailable."}
+}
+$("ncon").onclick=()=>{
+  const f=$("form");let mfa=null;
+  const draw=()=>{f.innerHTML=mfa?`<h3>Enter the Nanit code</h3><p class="note">Nanit just sent a code by text or email.</p><label class="fl" for="nc">Code</label><input class="fi" id="nc" inputmode="numeric" autocomplete="one-time-code" required><p class="msg" id="nm"></p><div class="btns"><button type="button" class="b2" id="cx">Cancel</button><button class="b2 p">Connect</button></div>`
+    :`<h3>Connect Nanit</h3><p class="note">Signs in once so Sloane-it can read Nanit's motion and sound alerts. Your password goes straight to your private server and is not saved.</p><label class="fl" for="ne">Nanit email</label><input class="fi" id="ne" type="email" autocomplete="username" required><label class="fl" for="np">Nanit password</label><input class="fi" id="np" type="password" autocomplete="current-password" required><p class="msg" id="nm"></p><div class="btns"><button type="button" class="b2" id="cx">Cancel</button><button class="b2 p">Sign in</button></div>`;
+    $("cx").onclick=()=>$("sheet").classList.remove("on")};
+  let email="",pw="";
+  draw();$("sheet").classList.add("on");
+  f.onsubmit=async e=>{e.preventDefault();const btn=f.querySelector(".p");btn.disabled=true;$("nm").textContent="Connecting…";
+    try{
+      if(!mfa){email=$("ne").value.trim();pw=$("np").value}
+      const j=await ncall(mfa?{action:"login",email,password:pw,mfa_token:mfa,mfa_code:$("nc").value.trim()}:{action:"login",email,password:pw});
+      if(j.mfa){mfa=j.mfa_token;draw();return}
+      pw="";f.innerHTML=`<h3>Nanit connected</h3><p class="note">Found ${esc(j.baby||"your camera")}. Sloane-it will check Nanit every 5 minutes. For the first few days it learns from the alerts before it starts logging on its own.</p><div class="btns"><span></span><button type="button" class="b2 p" id="cx">Done</button></div>`;
+      $("cx").onclick=()=>$("sheet").classList.remove("on");nstatus();
+    }catch(err){$("nm").textContent=/not authorized|invalid|credential/i.test(err.message)?(mfa?"That code didn't work. Check it and try again.":"Nanit didn't accept that email or password."):err.message;btn.disabled=false}
+  };
+};
+
 if(!code){gate()}
 else{
   setPhoto(store.get("ph"));
   call("GET",null,"?photo=1").then(j=>{if(j.photo){setPhoto(j.photo);store.set("ph",j.photo)}}).catch(()=>{});
-  load();
+  load();nstatus();
   setInterval(()=>{if(!document.hidden)load()},60000);
   setInterval(()=>{if(open)render()},30000);
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
