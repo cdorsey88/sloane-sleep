@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sloane-it">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<title>Sloane-it</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday, tender: a nursery object, calm and quick to read half-asleep
+   IDEA a nursery window: peach daylight while she's awake, night sky with moon while she sleeps
+   PICTURE the window band itself, with her photo, status and live timer
+   COLOUR peach #ffd9c4 day, plum night #2a2140, coral #e8604c for action, warm white ground
+   TYPE Nunito 900 for status and numbers, Nunito for text
+   LAYOUT one column: window band, big button, today list, 7-day bars */
+:root{color-scheme:light dark;--bg:light-dark(#fffaf6,#17121f);--ink:light-dark(#2a2140,#f3ecf7);--soft:light-dark(#7a6f86,#a99fb6);--card:light-dark(#ffffff,#221a2e);--line:light-dark(#efe4dc,#33283f);--peach:#ffd9c4;--plum:#2a2140;--coral:#e8604c;--nap:light-dark(#f2a07e,#f2a07e);--night:light-dark(#4a3d6b,#8f7fc0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.wrap{max-width:560px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-left)) 40px max(16px,env(safe-area-inset-right))}
+</style>
+</head>
+<body>
+
+<style>
+.win{position:relative;overflow:hidden;color:#fff;background:#3a2f4f center 32%/cover no-repeat;min-height:clamp(300px,62vw,380px);display:flex;align-items:flex-end;padding:calc(env(safe-area-inset-top) + 20px) 20px 44px}
+.win::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(42,33,64,0) 30%,rgba(42,33,64,.78) 100%);transition:background .6s}
+.win.night::before{background:linear-gradient(180deg,rgba(23,18,40,.55),rgba(29,22,48,.9))}
+.sky{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0;transition:opacity .6s}
+.night .sky{opacity:1}
+.win-in{position:relative;width:100%;max-width:560px;margin:0 auto;text-shadow:0 1px 12px rgba(0,0,0,.35)}
+.brand{position:absolute;top:calc(env(safe-area-inset-top) + 14px);left:max(16px,env(safe-area-inset-left));right:max(16px,env(safe-area-inset-right));display:flex;justify-content:space-between;align-items:center;z-index:1}
+.brand b{font-weight:900;font-size:20px;letter-spacing:-.01em;color:#fff;background:rgba(42,33,64,.55);padding:4px 12px;border-radius:99px}
+.chg{background:rgba(42,33,64,.55);color:#fff;border:0;border-radius:99px;font-weight:800;font-size:13px;padding:8px 12px;cursor:pointer}
+.state{font-weight:900;font-size:clamp(38px,10vw,52px);line-height:1.05;letter-spacing:-.02em;margin:0 0 4px}
+.since{font-size:17px;font-weight:700}
+</style>
+<header class="win" id="win">
+  <svg class="sky" id="sky" aria-hidden="true"></svg>
+  <div class="brand"><b>Sloane-it</b><button class="chg" id="ph">Change photo</button></div>
+  <div class="win-in">
+    <div class="state" id="state">Loading…</div>
+    <div class="since" id="since">&nbsp;</div>
+  </div>
+  <input type="file" id="file" accept="image/*" hidden>
+</header>
+
+<main class="wrap">
+<style>
+.act{margin:-22px 0 8px;position:relative}
+.big{width:100%;min-height:68px;border:0;border-radius:20px;background:var(--coral);color:#fff;font-weight:900;font-size:22px;cursor:pointer;box-shadow:0 6px 0 #b8432f;transition:transform .1s}
+.big:active{transform:translateY(3px);box-shadow:0 3px 0 #b8432f}
+.big:disabled{opacity:.6}
+.big.wake{background:#f6b23c;color:var(--plum);box-shadow:0 6px 0 #c98a1f}
+.links{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-top:10px}
+.lnk{background:none;border:0;color:var(--soft);font-weight:700;font-size:15px;padding:10px 2px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.err{display:none;margin:12px 0;padding:12px 14px;border-radius:14px;background:#fde3de;color:#8a2a1c;font-weight:700}
+.err.on{display:block}
+h2{font-size:20px;font-weight:900;margin:28px 0 10px;letter-spacing:-.01em}
+.list{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.row{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;padding:14px 16px;border:0;border-top:1px solid var(--line);background:none;text-align:left;cursor:pointer}
+.row:first-child{border-top:0}
+.ico{width:34px;height:34px;border-radius:50%;display:grid;place-items:center}
+.ico.n{background:var(--night)}.ico.d{background:var(--nap)}
+.ico svg{width:18px;height:18px}
+.rt{font-weight:800}
+.rs{font-size:14px;color:var(--soft);white-space:nowrap}
+.dur{font-weight:900;font-size:18px;white-space:nowrap}
+.tag{display:inline-block;font-size:12px;font-weight:800;padding:1px 7px;border-radius:99px;background:var(--line);color:var(--soft);margin-left:6px;vertical-align:2px}
+.empty{padding:18px 16px;color:var(--soft)}
+</style>
+<section class="act">
+  <button class="big" id="big" disabled>…</button>
+  <div class="links">
+    <button class="lnk" id="other">At a different time</button>
+    <button class="lnk" id="daycare">Add daycare nap</button>
+  </div>
+  <div class="err" id="err"></div>
+</section>
+
+<section>
+  <h2>Today</h2>
+  <div class="list" id="today"><div class="empty">Loading…</div></div>
+</section>
+
+<style>
+.wk{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px}
+.avg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.avg b{display:block;font-size:clamp(20px,6vw,26px);font-weight:900;line-height:1.1;white-space:nowrap}
+.avg span{font-size:13px;color:var(--soft);font-weight:700}
+.day{display:grid;grid-template-columns:3.2em minmax(0,1fr) 4.2em;gap:10px;align-items:center;padding:5px 0}
+.dl{font-weight:800;font-size:14px;color:var(--soft)}
+.bar{display:flex;height:16px;border-radius:8px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%}
+.bar .bn{background:var(--night)}.bar .bd{background:var(--nap)}
+.dt{text-align:right;font-weight:800;font-size:14px;white-space:nowrap}
+.key{display:flex;gap:16px;margin-top:10px;font-size:13px;color:var(--soft);font-weight:700}
+.key i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:0}
+.upd{text-align:center;font-size:13px;color:var(--soft);margin-top:22px}
+</style>
+<section>
+  <h2>Last 7 days</h2>
+  <div class="wk">
+    <div class="avg" id="avg"></div>
+    <div id="days"></div>
+    <div class="key"><span><i style="background:var(--night)"></i>Night</span><span><i style="background:var(--nap)"></i>Naps</span></div>
+  </div>
+  <div class="upd" id="upd"></div>
+</section>
+</main>
+
+<style>
+.sheet{position:fixed;inset:0;background:rgba(23,18,31,.45);display:none;align-items:flex-end;justify-content:center;z-index:9}
+.sheet.on{display:flex}
+.pane{width:100%;max-width:560px;background:var(--card);border-radius:22px 22px 0 0;padding:22px 20px calc(22px + env(safe-area-inset-bottom))}
+.pane h3{margin:0 0 14px;font-size:22px;font-weight:900}
+.fl{display:block;font-weight:800;font-size:14px;color:var(--soft);margin:12px 0 4px}
+.fi{width:100%;min-height:50px;font-size:17px;padding:10px 12px;border-radius:12px;border:2px solid var(--line);background:var(--bg)}
+.fi:focus,.big:focus-visible,.lnk:focus-visible,.row:focus-visible,.ph:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+.b2{min-height:50px;border-radius:14px;border:2px solid var(--line);background:none;font-weight:800;cursor:pointer}
+.b2.p{background:var(--plum);border-color:var(--plum);color:#fff}
+.del{margin-top:12px;width:100%;background:none;border:0;color:var(--coral);font-weight:800;padding:12px;cursor:pointer}
+.gate{max-width:420px;margin:15vh auto 0;padding:0 20px;text-align:center}
+.gate h1{font-weight:900;font-size:32px;line-height:1.1;margin:0 0 10px}
+</style>
+<div class="sheet" id="sheet"><form class="pane" id="form"></form></div>
+
+<script>
+{
+const API="https://fqvqalrkyikdnwiuhnvy.supabase.co/functions/v1/sloane-sleep";
+const $=id=>document.getElementById(id);
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const qs=new URLSearchParams(location.search);
+if(qs.get("c")){store.set("fc",qs.get("c"));history.replaceState(null,"",location.pathname)}
+let code=store.get("fc");
+let S=[],open=null,busy=false;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad=n=>String(n).padStart(2,"0");
+const fmtT=d=>d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});
+const fmtD=ms=>{const m=Math.max(0,Math.round(ms/60000));const h=Math.floor(m/60);return h?`${h}h ${pad(m%60)}m`:`${m}m`};
+const dayKey=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const localVal=d=>`${dayKey(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const isNight=s=>{const h=new Date(s.started_at).getHours();return h>=17||h<5};
+const sleepDay=s=>{const d=new Date(s.started_at);if(isNight(s)&&d.getHours()<5)d.setDate(d.getDate()-1);return dayKey(d)};
+const len=s=>(s.ended_at?new Date(s.ended_at):new Date())-new Date(s.started_at);
+const moon='<svg viewBox="0 0 24 24"><path fill="#fff" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
+const sun='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#fff"/><g stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></svg>';
+
+async function call(method,body,q=""){
+  const r=await fetch(API+q,{method,headers:{"x-family-code":code||"","content-type":"application/json"},body:body?JSON.stringify(body):undefined});
+  const j=await r.json().catch(()=>({}));
+  if(r.status===401){gate("That code didn't work. Check it and try again.");throw new Error("unauthorized")}
+  if(!r.ok)throw new Error(j.error||"Something went wrong");
+  return j;
+}
+function showErr(m){const e=$("err");e.textContent=m||"";e.classList.toggle("on",!!m)}
+
+function gate(msg){
+  document.body.innerHTML=`<div class="gate"><h1>Sloane-it</h1><p>Enter the family code to connect this phone.</p><form id="g"><input class="fi" id="gc" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Family code"><p style="color:#c0392b;font-weight:700">${esc(msg||"")}</p><button class="big">Connect</button></form></div>`;
+  document.getElementById("g").onsubmit=e=>{e.preventDefault();store.set("fc",document.getElementById("gc").value.trim());location.reload()};
+}
+
+function drawSky(night){
+  const s=$("sky"),W=s.clientWidth,H=s.clientHeight;let seed=7,o="";
+  const r=()=>(seed=seed*16807%2147483647)/2147483647;
+  if(night){for(let i=0;i<40;i++){o+=`<circle cx="${(r()*W).toFixed(1)}" cy="${(r()*H*.7).toFixed(1)}" r="${(r()*1.4+.4).toFixed(2)}" fill="#fff" opacity="${(r()*.6+.3).toFixed(2)}"/>`}
+    o+=`<circle cx="${W-60}" cy="${H*.3}" r="24" fill="#fbe9c6"/><circle cx="${W-49}" cy="${H*.3-8}" r="22" fill="#241b38"/>`}
+  s.innerHTML=o;
+}
+const ro=new ResizeObserver(()=>drawSky(!!open));ro.observe($("win"));
+
+function render(){
+  open=S.find(s=>!s.ended_at)||null;
+  const win=$("win"),big=$("big");
+  win.classList.toggle("night",!!open);drawSky(!!open);
+  const last=[...S].filter(s=>s.ended_at).sort((a,b)=>new Date(b.ended_at)-new Date(a.ended_at))[0];
+  if(open){$("state").textContent=`Asleep · ${fmtD(len(open))}`;$("since").textContent=`Down at ${fmtT(new Date(open.started_at))}`;big.textContent="She's up";big.classList.add("wake")}
+  else{$("state").textContent=last?`Awake · ${fmtD(Date.now()-new Date(last.ended_at))}`:"Awake";$("since").textContent=last?`Up at ${fmtT(new Date(last.ended_at))} after ${fmtD(len(last))}`:"No sleep logged yet";big.textContent="She's down";big.classList.remove("wake")}
+  big.disabled=busy;
+  const t=dayKey(new Date());
+  const todays=S.filter(s=>!s.ended_at||dayKey(new Date(s.ended_at))===t||dayKey(new Date(s.started_at))===t).sort((a,b)=>new Date(b.started_at)-new Date(a.started_at));
+  $("today").innerHTML=todays.length?todays.map(s=>{const n=isNight(s);const tag=s.source==="auto"?'<span class="tag">auto</span>':s.source==="daycare"?'<span class="tag">daycare</span>':"";
+    return `<button class="row" data-id="${esc(s.id)}"><span class="ico ${n?"n":"d"}">${n?moon:sun}</span><span><span class="rt">${n?"Night":"Nap"}</span>${tag}<br><span class="rs">${fmtT(new Date(s.started_at))} – ${s.ended_at?fmtT(new Date(s.ended_at)):"now"}</span></span><span class="dur">${fmtD(len(s))}</span></button>`}).join("")
+    :'<div class="empty">Nothing yet today. Tap the button when she goes down.</div>';
+  const days=[];for(let i=6;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);days.push(d)}
+  const rows=days.map(d=>{const k=dayKey(d),ss=S.filter(s=>sleepDay(s)===k);const ni=ss.filter(isNight).reduce((a,s)=>a+len(s),0),na=ss.filter(s=>!isNight(s)).reduce((a,s)=>a+len(s),0);return{d,ni,na}});
+  const max=Math.max(14*36e5,...rows.map(r=>r.ni+r.na));
+  $("days").innerHTML=rows.map(r=>`<div class="day"><span class="dl">${r.d.toLocaleDateString([], {weekday:"short"})}</span><span class="bar"><i class="bn" style="width:${(r.ni/max*100).toFixed(1)}%"></i><i class="bd" style="width:${(r.na/max*100).toFixed(1)}%"></i></span><span class="dt">${r.ni+r.na?fmtD(r.ni+r.na):"–"}</span></div>`).join("");
+  const av=(arr)=>arr.length?fmtD(arr.reduce((a,b)=>a+b,0)/arr.length):"–";
+  const nights=rows.slice(0,6).map(r=>r.ni).filter(Boolean),naps=rows.map(r=>r.na).filter(Boolean),tots=rows.slice(0,6).map(r=>r.ni+r.na).filter(Boolean);
+  $("avg").innerHTML=`<div><b>${av(nights)}</b><span>Avg night</span></div><div><b>${av(naps)}</b><span>Avg naps</span></div><div><b>${av(tots)}</b><span>Avg total</span></div>`;
+}
+
+async function load(){
+  try{const j=await call("GET",null,"?days=14");S=j.sessions||[];showErr("");render();$("upd").textContent=`Updated ${fmtT(new Date())}`}
+  catch(e){if(e.message!=="unauthorized")showErr("Couldn't reach the tracker. Pull down or reopen to retry.")}
+}
+async function act(body){
+  if(busy)return;busy=true;render();
+  try{await call("POST",body);await load()}catch(e){if(e.message!=="unauthorized")showErr(e.message)}
+  busy=false;render();
+}
+
+function sheet(html,onSave,onDel){
+  const f=$("form");f.innerHTML=html+`<div class="btns"><button type="button" class="b2" id="cx">Cancel</button><button class="b2 p">Save</button></div>${onDel?'<button type="button" class="del" id="dl">Delete this entry</button>':""}`;
+  $("sheet").classList.add("on");
+  const close=()=>$("sheet").classList.remove("on");
+  $("cx").onclick=close;$("sheet").onclick=e=>{if(e.target.id==="sheet")close()};
+  f.onsubmit=e=>{e.preventDefault();const r=onSave();if(r!==false){close()}};
+  if(onDel)$("dl").onclick=()=>{if($("dl").dataset.sure){close();onDel()}else{$("dl").dataset.sure=1;$("dl").textContent="Tap again to delete"}};
+}
+const timeToday=v=>{const[h,m]=v.split(":").map(Number);const d=new Date();d.setHours(h,m,0,0);if(d>new Date())d.setDate(d.getDate()-1);return d};
+const nowT=()=>{const d=new Date();return `${pad(d.getHours())}:${pad(d.getMinutes())}`};
+
+$("big").onclick=()=>act({action:open?"up":"down"});
+$("other").onclick=()=>sheet(`<h3>${open?"She woke up at":"She went down at"}</h3><label class="fl" for="t1">Time</label><input class="fi" type="time" id="t1" value="${nowT()}" required>`,()=>{act({action:open?"up":"down",at:timeToday($("t1").value).toISOString()})});
+$("daycare").onclick=()=>sheet(`<h3>Daycare nap today</h3><label class="fl" for="t1">Fell asleep</label><input class="fi" type="time" id="t1" value="12:30" required><label class="fl" for="t2">Woke up</label><input class="fi" type="time" id="t2" value="14:30" required>`,()=>{
+  const s=new Date(),e=new Date();const[a,b]=$("t1").value.split(":"),[c,d]=$("t2").value.split(":");s.setHours(a,b,0,0);e.setHours(c,d,0,0);
+  if(e<=s){showErr("Wake time has to be after the sleep time.");return}act({action:"add",source:"daycare",started_at:s.toISOString(),ended_at:e.toISOString()})});
+$("today").onclick=e=>{const b=e.target.closest(".row");if(!b)return;const s=S.find(x=>x.id===b.dataset.id);if(!s)return;
+  sheet(`<h3>Fix times</h3><label class="fl" for="t1">Went down</label><input class="fi" type="datetime-local" id="t1" value="${localVal(new Date(s.started_at))}" required><label class="fl" for="t2">Woke up${s.ended_at?"":" (leave blank if still asleep)"}</label><input class="fi" type="datetime-local" id="t2" value="${s.ended_at?localVal(new Date(s.ended_at)):""}">`,
+  ()=>{const a=new Date($("t1").value),z=$("t2").value?new Date($("t2").value):null;if(z&&z<=a){showErr("Wake time has to be after the sleep time.");return}act({action:"edit",id:s.id,started_at:a.toISOString(),ended_at:z?z.toISOString():null})},
+  ()=>act({action:"delete",id:s.id}))};
+
+function setPhoto(src){if(src&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(src))$("win").style.backgroundImage=`url("${src}")`}
+$("ph").onclick=()=>$("file").click();
+$("file").onchange=async()=>{const f=$("file").files[0];if(!f)return;
+  const img=new Image();img.src=URL.createObjectURL(f);await img.decode().catch(()=>{});
+  const k=Math.min(1,1400/Math.max(img.width,img.height)),c=document.createElement("canvas");c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
+  c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+  const data=c.toDataURL("image/jpeg",.78);setPhoto(data);store.set("ph",data);
+  try{await call("POST",{action:"photo",photo:data})}catch(e){showErr("Photo saved on this phone only. Try again later to share it.")}};
+
+if(!code){gate()}
+else{
+  setPhoto(store.get("ph"));
+  call("GET",null,"?photo=1").then(j=>{if(j.photo){setPhoto(j.photo);store.set("ph",j.photo)}}).catch(()=>{});
+  load();
+  setInterval(()=>{if(!document.hidden)load()},60000);
+  setInterval(()=>{if(open)render()},30000);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
+}
+}
+</script>
+</body>
+</html>
