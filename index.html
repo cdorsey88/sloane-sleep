@@ -277,7 +277,7 @@ $("ncon").onclick=()=>{
 };
 
 const APPV="1796592453";
-fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(r=>r.text()).then(t=>{t=t.trim();if(t&&t!==APPV){const u=new URL(location.href);u.searchParams.set("v",t);location.replace(u.toString())}}).catch(()=>{});
+fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(r=>r.text()).then(t=>{t=t.trim();if(t&&t!==APPV&&new URLSearchParams(location.search).get("v")!==t){const u=new URL(location.href);u.searchParams.set("v",t);location.replace(u.toString())}}).catch(()=>{});
 if(!code){gate()}
 else{
   setPhoto(store.get("ph"));
