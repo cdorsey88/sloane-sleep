@@ -13,9 +13,8 @@ const SETTLE = 45 * MIN;         // look-back window for settling activity
 const SETTLE_MIN = 2;            // events needed in that window
 const COOLDOWN = 60 * MIN;       // no auto "down" this soon after a wake
 const MIN_SLEEP = 15 * MIN;      // ignore activity this soon after going down
-const CLUSTER = 10 * MIN;        // wake cluster window
-const DAY_WAKE_EVENTS = 2, NIGHT_WAKE_EVENTS = 4;
-const DOWN_WINDOWS = [[11 * 60, 16 * 60], [18 * 60, 22 * 60 + 30]]; // local minutes
+const RESETTLE = 45 * MIN;       // night: sounds this soon after "down" push bedtime later
+const DOWN_WINDOWS = [[11 * 60, 16 * 60], [18 * 60, 23 * 60]]; // local minutes
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, x-family-code", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
@@ -24,8 +23,8 @@ async function cfg(key: string) { const { data } = await db.from("sloane_sleep_c
 async function setCfg(key: string, value: string) { await db.from("sloane_sleep_config").upsert({ key, value, updated_at: new Date().toISOString() }); }
 const localMin = (d: Date) => { const p = new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "numeric", minute: "numeric", hourCycle: "h23" }).formatToParts(d); const g = (t: string) => Number(p.find((x) => x.type === t)?.value); return g("hour") * 60 + g("minute"); };
 const inDownWindow = (d: Date) => { const m = localMin(d); return DOWN_WINDOWS.some(([a, b]) => m >= a && m <= b); };
-const isNightHour = (d: Date) => { const m = localMin(d); return m >= 22 * 60 || m < 5 * 60; };
-const strong = (t: string) => /CRY|STAND/i.test(t);
+const isNightStart = (d: Date) => { const m = localMin(d); return m >= 17 * 60 || m < 5 * 60; };
+const inMorning = (d: Date) => { const m = localMin(d); return m >= 5 * 60 + 45 && m < 12 * 60; };
 
 async function nanitLogin(body: Record<string, unknown>) {
   const r = await fetch(`${NANIT}/login`, { method: "POST", headers: NH, body: JSON.stringify(body) });
@@ -59,18 +58,27 @@ async function infer(now: Date) {
   const E = (evs ?? []).map((e) => ({ type: e.type as string, t: new Date(e.at) }));
   const { data: open } = await db.from("sloane_sleep_sessions").select("*").is("ended_at", null).maybeSingle();
   if (open) {
-    const start = new Date(open.started_at).getTime();
+    let start = new Date(open.started_at).getTime();
+    const night = isNightStart(new Date(start));
     const upAfter = Number(await cfg("auto_up_after") ?? 0);
-    const c = E.filter((e) => e.t.getTime() > start + MIN_SLEEP && e.t.getTime() > upAfter);
-    for (let i = 0; i < c.length; i++) {
-      const need = isNightHour(c[i].t) ? NIGHT_WAKE_EVENTS : DAY_WAKE_EVENTS;
-      const n = c.filter((e) => e.t >= c[i].t && e.t.getTime() <= c[i].t.getTime() + CLUSTER).length;
-      if (strong(c[i].type) || n >= need) {
-        await db.from("sloane_sleep_sessions").update({ ended_at: c[i].t.toISOString(), updated_at: now.toISOString(), note: "auto wake" }).eq("id", open.id);
-        await setCfg("auto_up_after", String(c[i].t.getTime()));
-        log.push(`auto up at ${c[i].t.toISOString()}`);
-        break;
+    for (const e of E) {
+      const t = e.t.getTime();
+      if (t <= start || t <= upAfter) continue;
+      // Night: sounds within the first 45 min mean she was still settling, so move bedtime later.
+      if (night && open.source === "auto" && t - start <= RESETTLE) {
+        start = t;
+        await db.from("sloane_sleep_sessions").update({ started_at: e.t.toISOString(), updated_at: now.toISOString() }).eq("id", open.id);
+        await setCfg("auto_down_after", String(t));
+        log.push(`bedtime moved to ${e.t.toISOString()}`);
+        continue;
       }
+      if (t <= start + MIN_SLEEP) continue;
+      // Night: ignore overnight stirring; first sound after 5:45 AM ends the night.
+      if (night && !inMorning(e.t)) continue;
+      await db.from("sloane_sleep_sessions").update({ ended_at: e.t.toISOString(), updated_at: now.toISOString(), note: "auto wake" }).eq("id", open.id);
+      await setCfg("auto_up_after", String(t));
+      log.push(`auto up at ${e.t.toISOString()}`);
+      break;
     }
     return log;
   }

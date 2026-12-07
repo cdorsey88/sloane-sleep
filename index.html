@@ -98,7 +98,7 @@ h2{font-size:20px;font-weight:900;margin:28px 0 10px;letter-spacing:-.01em}
 .avg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}
 .avg b{display:block;font-size:clamp(20px,6vw,26px);font-weight:900;line-height:1.1;white-space:nowrap}
 .avg span{font-size:13px;color:var(--soft);font-weight:700}
-.day{display:grid;grid-template-columns:3.2em minmax(0,1fr) 4.2em;gap:10px;align-items:center;padding:5px 0}
+.day{width:100%;background:none;border:0;border-radius:8px;cursor:pointer;text-align:left;display:grid;grid-template-columns:3.2em minmax(0,1fr) 4.2em;gap:10px;align-items:center;padding:5px 0}
 .dl{font-weight:800;font-size:14px;color:var(--soft)}
 .bar{display:flex;height:16px;border-radius:8px;background:var(--line);overflow:hidden}
 .bar i{display:block;height:100%}
@@ -109,7 +109,7 @@ h2{font-size:20px;font-weight:900;margin:28px 0 10px;letter-spacing:-.01em}
 .upd{text-align:center;font-size:13px;color:var(--soft);margin-top:22px}
 </style>
 <section>
-  <h2>Last 7 days</h2>
+  <h2>Last 7 days</h2><p class="note" style="margin:-6px 0 10px">Tap a day to fix it.</p>
   <div class="wk">
     <div class="avg" id="avg"></div>
     <div id="days"></div>
@@ -200,7 +200,7 @@ function render(){
   const days=[];for(let i=6;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);days.push(d)}
   const rows=days.map(d=>{const k=dayKey(d),ss=S.filter(s=>sleepDay(s)===k);const ni=ss.filter(isNight).reduce((a,s)=>a+len(s),0),na=ss.filter(s=>!isNight(s)).reduce((a,s)=>a+len(s),0);return{d,ni,na}});
   const max=Math.max(14*36e5,...rows.map(r=>r.ni+r.na));
-  $("days").innerHTML=rows.map(r=>`<div class="day"><span class="dl">${r.d.toLocaleDateString([], {weekday:"short"})}</span><span class="bar"><i class="bn" style="width:${(r.ni/max*100).toFixed(1)}%"></i><i class="bd" style="width:${(r.na/max*100).toFixed(1)}%"></i></span><span class="dt">${r.ni+r.na?fmtD(r.ni+r.na):"–"}</span></div>`).join("");
+  $("days").innerHTML=rows.map(r=>`<button type="button" class="day" data-k="${dayKey(r.d)}" data-l="${r.d.toLocaleDateString([], {weekday:"long",month:"short",day:"numeric"})}"><span class="dl">${r.d.toLocaleDateString([], {weekday:"short"})}</span><span class="bar"><i class="bn" style="width:${(r.ni/max*100).toFixed(1)}%"></i><i class="bd" style="width:${(r.na/max*100).toFixed(1)}%"></i></span><span class="dt">${r.ni+r.na?fmtD(r.ni+r.na):"–"}</span></button>`).join("");
   const av=(arr)=>arr.length?fmtD(arr.reduce((a,b)=>a+b,0)/arr.length):"–";
   const nights=rows.slice(0,6).map(r=>r.ni).filter(Boolean),naps=rows.map(r=>r.na).filter(Boolean),tots=rows.slice(0,6).map(r=>r.ni+r.na).filter(Boolean);
   $("avg").innerHTML=`<div><b>${av(nights)}</b><span>Avg night</span></div><div><b>${av(naps)}</b><span>Avg naps</span></div><div><b>${av(tots)}</b><span>Avg total</span></div>`;
@@ -232,10 +232,31 @@ $("other").onclick=()=>sheet(`<h3>${open?"She woke up at":"She went down at"}</h
 $("daycare").onclick=()=>sheet(`<h3>Daycare nap today</h3><label class="fl" for="t1">Fell asleep</label><input class="fi" type="time" id="t1" value="12:30" required><label class="fl" for="t2">Woke up</label><input class="fi" type="time" id="t2" value="14:30" required>`,()=>{
   const s=new Date(),e=new Date();const[a,b]=$("t1").value.split(":"),[c,d]=$("t2").value.split(":");s.setHours(a,b,0,0);e.setHours(c,d,0,0);
   if(e<=s){showErr("Wake time has to be after the sleep time.");return}act({action:"add",source:"daycare",started_at:s.toISOString(),ended_at:e.toISOString()})});
-$("today").onclick=e=>{const b=e.target.closest(".row");if(!b)return;const s=S.find(x=>x.id===b.dataset.id);if(!s)return;
-  sheet(`<h3>Fix times</h3><label class="fl" for="t1">Went down</label><input class="fi" type="datetime-local" id="t1" value="${localVal(new Date(s.started_at))}" required><label class="fl" for="t2">Woke up${s.ended_at?"":" (leave blank if still asleep)"}</label><input class="fi" type="datetime-local" id="t2" value="${s.ended_at?localVal(new Date(s.ended_at)):""}">`,
+function editEntry(s){
+  sheet(`<h3>Fix times</h3><label class="fl" for="t1">Went down</label><input class="fi" type="datetime-local" id="t1" value="${localVal(new Date(s.started_at))}" required><label class="fl" for="t2">Woke up${s.ended_at?"":" (leave blank if still asleep)"}</label><input class="fi" type="datetime-local" id="t2" value="${s.ended_at?localVal(new Date(s.ended_at)):""}"><button type="button" class="lnk" id="spl">She was awake for a while in the middle</button>`,
   ()=>{const a=new Date($("t1").value),z=$("t2").value?new Date($("t2").value):null;if(z&&z<=a){showErr("Wake time has to be after the sleep time.");return}act({action:"edit",id:s.id,started_at:a.toISOString(),ended_at:z?z.toISOString():null})},
-  ()=>act({action:"delete",id:s.id}))};
+  ()=>act({action:"delete",id:s.id}));
+  $("spl").onclick=()=>splitEntry(s);
+}
+function splitEntry(s){
+  const st=new Date(s.started_at),en=s.ended_at?new Date(s.ended_at):new Date();
+  const mid=new Date((st.getTime()+en.getTime())/2);mid.setMinutes(0,0,0);if(mid<=st)mid.setTime(st.getTime()+30*60000);
+  const back=new Date(mid.getTime()+45*60000);
+  sheet(`<h3>Awake in the middle</h3><p class="note">This sleep ran ${fmtT(st)} – ${s.ended_at?fmtT(en):"now"}. Enter when she woke up and when she fell back asleep. That time comes out of her total.</p><label class="fl" for="g1">Woke up at</label><input class="fi" type="datetime-local" id="g1" value="${localVal(mid)}" required><label class="fl" for="g2">Back asleep at</label><input class="fi" type="datetime-local" id="g2" value="${localVal(back)}" required>`,
+  ()=>{const a=new Date($("g1").value),z=new Date($("g2").value);
+    if(!(a>st&&z>a&&z<en)){showErr("Both times have to fall inside that sleep, with her back asleep after she woke.");return}
+    act({action:"split",id:s.id,gap_start:a.toISOString(),gap_end:z.toISOString()})});
+}
+function dayEntries(k,label){
+  const ss=S.filter(x=>sleepDay(x)===k).sort((a,b)=>new Date(a.started_at)-new Date(b.started_at));
+  const f=$("form");
+  f.innerHTML=`<h3>${esc(label)}</h3>${ss.length?`<div class="list">${ss.map(x=>{const n=isNight(x);return `<button type="button" class="row" data-id="${esc(x.id)}"><span class="ico ${n?"n":"d"}">${n?moon:sun}</span><span><span class="rt">${n?"Night":"Nap"}</span><br><span class="rs">${fmtT(new Date(x.started_at))} – ${x.ended_at?fmtT(new Date(x.ended_at)):"now"}</span></span><span class="dur">${fmtD(len(x))}</span></button>`}).join("")}</div>`:'<p class="note">Nothing logged for this day.</p>'}<div class="btns"><span></span><button type="button" class="b2" id="cx">Close</button></div>`;
+  $("sheet").classList.add("on");$("cx").onclick=()=>$("sheet").classList.remove("on");
+  f.onsubmit=e=>e.preventDefault();
+  f.querySelectorAll(".row").forEach(r=>r.onclick=()=>{const x=S.find(y=>y.id===r.dataset.id);if(x)editEntry(x)});
+}
+$("today").onclick=e=>{const b=e.target.closest(".row");if(!b)return;const s=S.find(x=>x.id===b.dataset.id);if(s)editEntry(s)};
+$("days").onclick=e=>{const d=e.target.closest(".day");if(d)dayEntries(d.dataset.k,d.dataset.l)};
 
 function setPhoto(src){if(src&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(src))$("win").style.backgroundImage=`url("${src}")`}
 $("ph").onclick=()=>$("file").click();
@@ -276,7 +297,7 @@ $("ncon").onclick=()=>{
   };
 };
 
-const APPV="1796592453";
+const APPV="1796669447";
 fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(r=>r.text()).then(t=>{t=t.trim();if(t&&t!==APPV&&new URLSearchParams(location.search).get("v")!==t){const u=new URL(location.href);u.searchParams.set("v",t);location.replace(u.toString())}}).catch(()=>{});
 if(!code){gate()}
 else{
